@@ -7,6 +7,7 @@ const PRIMITIVE_TAG_MAP = {
   Box: ["div", null],
   Column: ["div", "display: flex; flex-direction: column"],
   Row: ["div", "display: flex; flex-direction: row"],
+  Spacer: ["div", "flex: 1 1 auto"],
   Heading: ["h1", null],
   Text: ["p", null],
   Span: ["span", null],
@@ -14,6 +15,10 @@ const PRIMITIVE_TAG_MAP = {
   Link: ["a", null],
   Button: ["button", null],
   Input: ["input", null],
+  Select: ["select", null],
+  Option: ["option", null],
+  Checkbox: ["input", null],
+  Toggle: ["input", null],
   Form: ["form", null],
   List: ["ul", null],
   Item: ["li", null],
@@ -41,6 +46,7 @@ function mapHtmlAttr(k) {
     case "a11y-hint": return "aria-description";
     case "a11y-live": return "aria-live";
     case "tooltip": return "title";
+    case "tooltip-title": return "data-tooltip-title";
     default: return k;
   }
 }
@@ -84,13 +90,24 @@ export function createDomNode(node) {
   for (const extra of node.extra_style_ids || []) {
     el.classList.add(extra);
   }
-  if (defaultStyle) {
+  if (node.tag === "Layer" && node.attrs && ("x" in node.attrs || "y" in node.attrs)) {
+    const x = node.attrs.x ?? "0";
+    const y = node.attrs.y ?? "0";
+    el.setAttribute("style", `position: fixed; left: ${x}px; top: ${y}px; z-index: 1000`);
+  } else if (defaultStyle) {
     el.setAttribute("style", defaultStyle);
+  }
+  if (node.tag === "Checkbox" && !(node.attrs && "type" in node.attrs)) {
+    el.setAttribute("type", "checkbox");
+  } else if (node.tag === "Toggle") {
+    if (!(node.attrs && "type" in node.attrs)) el.setAttribute("type", "checkbox");
+    if (!(node.attrs && ("a11y-role" in node.attrs || "role" in node.attrs))) el.setAttribute("role", "switch");
   }
   for (const [k, v] of Object.entries(node.style_props || {})) {
     el.style.setProperty(`--y-${k}`, v);
   }
   for (const [k, v] of Object.entries(node.attrs || {})) {
+    if (node.tag === "Layer" && (k === "x" || k === "y")) continue;
     setDomAttr(el, k, v);
   }
   for (const child of node.children || []) {
@@ -193,6 +210,8 @@ export function bindEvents(rootEl, onUserEvent) {
     let payload = null;
     if (eventName === "input") {
       payload = target.value ?? "";
+    } else if (eventName === "change") {
+      payload = target.type === "checkbox" ? Boolean(target.checked) : (target.value ?? "");
     } else if (eventName === "submit") {
       domEvent.preventDefault();
       payload = Object.fromEntries(new FormData(target).entries());
@@ -218,6 +237,7 @@ export function bindEvents(rootEl, onUserEvent) {
   const listeners = [
     ["click", handle("click")],
     ["input", handle("input")],
+    ["change", handle("change")],
     ["submit", handle("submit")],
     ["keydown", handle("keydown")],
   ];
