@@ -1,14 +1,5 @@
-# yuai-ts
+# yuai-source-ts
 
-TypeScript/JavaScript host runtime, browser DOM hydration kernel, and `yuai-codegen-ts` plugin for [Yuai](https://github.com/yuai-design/yuai).
+TypeScript/JavaScript VM host, source provider runtime, and `yuai-codegen-ts` ContractSpec codegen plugin for [Yuai](https://github.com/yuai-design/yuai).
 
-## Usage
-
-```sh
-# Generate TypeScript provider interfaces from any .yuai or .ybc file
-yuai codegen app.yuai --plugin ./bin/yuai-codegen-ts.mjs
-
-# Build Wasm runner and run the Node.js demo
-npm run build:wasm
-npm run demo
-```
+Zero DOM dependencies — runs in Node.js, Bun, Deno, or edge runtimes. For browser DOM rendering and hydration, pair with [`yuai-target-web`](https://github.com/yuai-design/yuai-target-web).

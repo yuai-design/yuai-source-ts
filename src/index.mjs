@@ -1,10 +1,8 @@
 import { createRequire } from "node:module";
-import { applyPatches, bindEvents } from "./dom.mjs";
 
 const require = createRequire(import.meta.url);
 const wasm = require("../pkg/yuai.js");
 
-export { applyPatches, bindEvents };
 export const {
   YuaiVm,
   compile_source,
@@ -15,10 +13,9 @@ export const {
 } = wasm;
 
 /**
- * Create a Yuai host bound to external data sources.
- *
- * `sources` maps SourceName -> { queries: { queryName(args) }, commands: { cmdName(args) } }.
- * The exact same API powers Node.js SSR, stateless server delta endpoints, and client hydration.
+ * Create a Yuai source host bound to external data sources (zero DOM dependency).
+ * Powers Node.js SSR, stateless server delta endpoints, tests, and any JS/TS target driver
+ * (such as `@yuai-design/target-web`).
  */
 export function createHost(bundleBytes, sources = {}) {
   const css = wasm.bundle_css(bundleBytes);
@@ -26,12 +23,13 @@ export function createHost(bundleBytes, sources = {}) {
 
   async function resolveStep(vm, initialBatch, maxRounds = 8) {
     let batch = initialBatch;
-    const allPatches = [...batch.patches];
-    const allCommands = [...batch.commands];
+    const allPatches = [...(batch.patches || [])];
+    const allCommands = [...(batch.commands || [])];
+    const allRoutes = [...(batch.routes || [])];
 
     for (let round = 0; round < maxRounds; round++) {
       // 1. Execute any outbound commands first
-      if (batch.commands.length > 0) {
+      if ((batch.commands || []).length > 0) {
         const cmdResults = await Promise.all(
           batch.commands.map(async (cmd) => {
             const fn = sources?.[cmd.source]?.commands?.[cmd.command];
@@ -50,13 +48,14 @@ export function createHost(bundleBytes, sources = {}) {
           batch = JSON.parse(
             vm.dispatch(JSON.stringify({ type: "command_result", ...res })),
           );
-          allPatches.push(...batch.patches);
-          allCommands.push(...batch.commands);
+          allPatches.push(...(batch.patches || []));
+          allCommands.push(...(batch.commands || []));
+          allRoutes.push(...(batch.routes || []));
         }
       }
 
       // 2. Resolve any newly subscribed or invalidated/refreshed demands in parallel
-      const subs = batch.demands.filter((d) => d.op === "subscribe" || d.op === "refresh");
+      const subs = (batch.demands || []).filter((d) => d.op === "subscribe" || d.op === "refresh");
       if (subs.length === 0) break;
 
       const results = await Promise.all(
@@ -77,27 +76,30 @@ export function createHost(bundleBytes, sources = {}) {
         }),
       );
 
-      let nextBatch = { patches: [], demands: [], commands: [] };
+      let nextBatch = { patches: [], demands: [], commands: [], routes: [] };
       for (const res of results) {
         const stepOut = JSON.parse(
           vm.dispatch(JSON.stringify({ type: "data_result", ...res })),
         );
-        nextBatch.patches.push(...stepOut.patches);
-        nextBatch.demands.push(...stepOut.demands);
-        nextBatch.commands.push(...stepOut.commands);
+        nextBatch.patches.push(...(stepOut.patches || []));
+        nextBatch.demands.push(...(stepOut.demands || []));
+        nextBatch.commands.push(...(stepOut.commands || []));
+        nextBatch.routes.push(...(stepOut.routes || []));
       }
 
       allPatches.push(...nextBatch.patches);
       allCommands.push(...nextBatch.commands);
+      allRoutes.push(...nextBatch.routes);
       batch = nextBatch;
     }
 
-    return { patches: allPatches, commands: allCommands };
+    return { patches: allPatches, commands: allCommands, routes: allRoutes };
   }
 
   return {
     css,
     manifest,
+    resolveStep,
 
     /** Server-Side Render: boots VM, resolves demands in parallel, returns HTML + snapshot. */
     async ssr(route = { path: "/", params: {} }, { includeSnapshot = true } = {}) {
@@ -114,28 +116,11 @@ export function createHost(bundleBytes, sources = {}) {
     async handleEvent(snapshotBytes, event) {
       const vm = wasm.YuaiVm.restore(bundleBytes, snapshotBytes);
       const firstBatch = JSON.parse(vm.dispatch(JSON.stringify(event)));
-      const { patches, commands } = await resolveStep(vm, firstBatch);
+      const { patches, commands, routes } = await resolveStep(vm, firstBatch);
       const html = vm.render_html();
       const snapshot = vm.snapshot();
       vm.free();
-      return { patches, commands, snapshot, html };
-    },
-
-    /** Browser Hydration: restores VM from SSR snapshot and attaches live DOM event bindings. */
-    hydrate(rootEl, snapshotBytes) {
-      const vm = wasm.YuaiVm.restore(bundleBytes, snapshotBytes);
-      const unbind = bindEvents(rootEl, async (userEvent) => {
-        const firstBatch = JSON.parse(vm.dispatch(JSON.stringify(userEvent)));
-        const { patches } = await resolveStep(vm, firstBatch);
-        applyPatches(rootEl, patches);
-      });
-      return {
-        snapshot: () => vm.snapshot(),
-        destroy: () => {
-          unbind();
-          vm.free();
-        },
-      };
+      return { patches, commands, routes, snapshot, html };
     },
   };
 }

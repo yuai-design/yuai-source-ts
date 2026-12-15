@@ -5,7 +5,14 @@ export interface Route {
 
 export interface SourceBinding {
   queries?: Record<string, (args: Record<string, unknown>) => unknown | Promise<unknown>>;
+  streams?: Record<string, (args: Record<string, unknown>) => unknown | Promise<unknown>>;
   commands?: Record<string, (args: Record<string, unknown>) => unknown | Promise<unknown>>;
+}
+
+export interface RouteOp {
+  op: "navigate";
+  path: string;
+  replace: boolean;
 }
 
 export interface UserEvent {
@@ -21,8 +28,14 @@ export interface Patch {
     | "set_text"
     | "set_attr"
     | "remove_attr"
+    | "set_prop"
+    | "remove_prop"
+    | "set_style"
+    | "remove_style"
     | "replace_node"
     | "append_child"
+    | "insert_child"
+    | "move_child"
     | "remove_node";
   [key: string]: unknown;
 }
@@ -30,6 +43,15 @@ export interface Patch {
 export interface YuaiHost {
   css: string;
   manifest: Record<string, unknown>;
+  resolveStep(
+    vm: unknown,
+    initialBatch: Record<string, unknown>,
+    maxRounds?: number,
+  ): Promise<{
+    patches: Patch[];
+    commands: Array<{ command_id: number; source: string; command: string; args: Record<string, unknown> }>;
+    routes: RouteOp[];
+  }>;
   ssr(
     route?: Route,
     options?: { includeSnapshot?: boolean },
@@ -40,18 +62,17 @@ export interface YuaiHost {
   ): Promise<{
     patches: Patch[];
     commands: Array<{ command_id: number; source: string; command: string; args: Record<string, unknown> }>;
+    routes: RouteOp[];
     snapshot: Uint8Array;
     html: string;
   }>;
-  hydrate(
-    rootEl: HTMLElement,
-    snapshotBytes: Uint8Array,
-  ): { snapshot(): Uint8Array; destroy(): void };
 }
 
 export function compile_source(source: string): Uint8Array;
 export function bundle_css(bundleBytes: Uint8Array): string;
 export function bundle_manifest(bundleBytes: Uint8Array): string;
+export function sign_snapshot(snapshotBytes: Uint8Array, secret: string): Uint8Array;
+export function verify_snapshot(signedBytes: Uint8Array, secret: string): Uint8Array;
 export function createHost(
   bundleBytes: Uint8Array,
   sources?: Record<string, SourceBinding>,
