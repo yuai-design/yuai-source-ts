@@ -1,0 +1,23 @@
+{
+  "name": "@yuai-design/yuai",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "JavaScript/TypeScript host runtime, DOM hydration kernel, and codegen plugin for Yuai",
+  "bin": {
+    "yuai-codegen-ts": "./bin/yuai-codegen-ts.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.mjs"
+    },
+    "./dom": {
+      "import": "./src/dom.mjs"
+    }
+  },
+  "scripts": {
+    "build:wasm": "wasm-pack build ../yuai --target nodejs --out-dir ../yuai-ts/pkg --no-default-features --features wasm-compiler",
+    "build:wasm:web": "wasm-pack build ../yuai --target web --out-dir ../yuai-ts/pkg-web --no-default-features --features wasm",
+    "demo": "node ./examples/node-demo.mjs"
+  }
+}
