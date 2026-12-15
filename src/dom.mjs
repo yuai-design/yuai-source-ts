@@ -35,6 +35,9 @@ export function createDomNode(node) {
   if (node.style_id) {
     el.classList.add(node.style_id);
   }
+  for (const extra of node.extra_style_ids || []) {
+    el.classList.add(extra);
+  }
   if (defaultStyle) {
     el.setAttribute("style", defaultStyle);
   }
@@ -51,7 +54,9 @@ export function createDomNode(node) {
             ? "aria-description"
             : k === "a11y-live"
               ? "aria-live"
-              : k;
+              : k === "tooltip"
+                ? "title"
+                : k;
     el.setAttribute(htmlAttr, v);
   }
   for (const child of node.children || []) {
@@ -112,6 +117,23 @@ export function applyPatches(rootEl, patches) {
       case "append_child": {
         const parent = find(patch.parent_id);
         if (parent) parent.appendChild(createDomNode(patch.node));
+        break;
+      }
+      case "insert_child": {
+        const parent = find(patch.parent_id);
+        if (parent) {
+          const ref = parent.children[patch.index] || null;
+          parent.insertBefore(createDomNode(patch.node), ref);
+        }
+        break;
+      }
+      case "move_child": {
+        const parent = find(patch.parent_id);
+        const child = find(patch.node_id);
+        if (parent && child) {
+          const ref = parent.children[patch.to_index] || null;
+          parent.insertBefore(child, ref);
+        }
         break;
       }
       case "remove_node": {
