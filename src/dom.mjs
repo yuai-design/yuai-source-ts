@@ -17,7 +17,53 @@ const PRIMITIVE_TAG_MAP = {
   Form: ["form", null],
   List: ["ul", null],
   Item: ["li", null],
+  Layer: ["div", "position: fixed; inset: 0; z-index: 1000"],
+  ScrollView: ["div", "overflow: auto"],
+  VirtualList: ["div", "overflow: auto"],
 };
+
+const BOOLEAN_ATTRS = new Set([
+  "disabled",
+  "checked",
+  "readonly",
+  "hidden",
+  "selected",
+  "autofocus",
+  "required",
+  "multiple",
+  "open",
+]);
+
+function mapHtmlAttr(k) {
+  switch (k) {
+    case "a11y-role": return "role";
+    case "a11y-label": return "aria-label";
+    case "a11y-hint": return "aria-description";
+    case "a11y-live": return "aria-live";
+    case "tooltip": return "title";
+    default: return k;
+  }
+}
+
+function setDomAttr(el, name, value) {
+  const htmlAttr = mapHtmlAttr(name);
+  if (BOOLEAN_ATTRS.has(htmlAttr)) {
+    const truthy = value !== false && value !== "false" && value !== "" && value != null;
+    if (truthy) {
+      el.setAttribute(htmlAttr, "");
+    } else {
+      el.removeAttribute(htmlAttr);
+    }
+    if (htmlAttr in el) {
+      el[htmlAttr] = truthy;
+    }
+    return;
+  }
+  el.setAttribute(htmlAttr, value);
+  if (htmlAttr === "value" && "value" in el) {
+    el.value = value;
+  }
+}
 
 export function createDomNode(node) {
   if (node.kind === "text") {
@@ -45,19 +91,7 @@ export function createDomNode(node) {
     el.style.setProperty(`--y-${k}`, v);
   }
   for (const [k, v] of Object.entries(node.attrs || {})) {
-    const htmlAttr =
-      k === "a11y-role"
-        ? "role"
-        : k === "a11y-label"
-          ? "aria-label"
-          : k === "a11y-hint"
-            ? "aria-description"
-            : k === "a11y-live"
-              ? "aria-live"
-              : k === "tooltip"
-                ? "title"
-                : k;
-    el.setAttribute(htmlAttr, v);
+    setDomAttr(el, k, v);
   }
   for (const child of node.children || []) {
     el.appendChild(createDomNode(child));
@@ -85,16 +119,19 @@ export function applyPatches(rootEl, patches) {
       case "set_attr": {
         const el = find(patch.node_id);
         if (el) {
-          el.setAttribute(patch.name, patch.value);
-          if (patch.name === "value" && "value" in el) {
-            el.value = patch.value;
-          }
+          setDomAttr(el, patch.name, patch.value);
         }
         break;
       }
       case "remove_attr": {
         const el = find(patch.node_id);
-        if (el) el.removeAttribute(patch.name);
+        if (el) {
+          const htmlAttr = mapHtmlAttr(patch.name);
+          el.removeAttribute(htmlAttr);
+          if (BOOLEAN_ATTRS.has(htmlAttr) && htmlAttr in el) {
+            el[htmlAttr] = false;
+          }
+        }
         break;
       }
       case "set_style_prop": {
@@ -159,6 +196,15 @@ export function bindEvents(rootEl, onUserEvent) {
     } else if (eventName === "submit") {
       domEvent.preventDefault();
       payload = Object.fromEntries(new FormData(target).entries());
+    } else if (eventName === "keydown" || eventName === "key") {
+      payload = {
+        key: domEvent.key,
+        code: domEvent.code,
+        shift: domEvent.shiftKey,
+        ctrl: domEvent.ctrlKey,
+        alt: domEvent.altKey,
+        meta: domEvent.metaKey,
+      };
     }
 
     onUserEvent({
@@ -173,6 +219,7 @@ export function bindEvents(rootEl, onUserEvent) {
     ["click", handle("click")],
     ["input", handle("input")],
     ["submit", handle("submit")],
+    ["keydown", handle("keydown")],
   ];
   for (const [name, fn] of listeners) {
     rootEl.addEventListener(name, fn);
