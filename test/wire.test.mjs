@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compile_source, createHost, verify_snapshot } from "../src/index.mjs";
+import {
+  compile_source,
+  createHost,
+  verify_snapshot,
+  pushStreamDelta,
+  formatSseFrame,
+  createStreamHub,
+} from "../src/index.mjs";
 
 const SRC = `
 source Greeter {
@@ -77,4 +84,40 @@ test("yuai-wire/v1 handoff and handleBridgeBatch", async () => {
   ]);
   assert.equal(arrRes.responses.length, 1);
   assert.equal(arrRes.responses[0].ok, false);
+});
+
+test("pushStreamDelta, formatSseFrame, and createStreamHub", () => {
+  const delta = pushStreamDelta("d1", "append", { text: "live" });
+  assert.deepEqual(delta, {
+    type: "stream_delta",
+    demand_id: "d1",
+    op: "append",
+    value: { text: "live" },
+  });
+
+  const sse = formatSseFrame(delta);
+  assert.equal(
+    sse,
+    'event: yuai\ndata: {"type":"stream_delta","demand_id":"d1","op":"append","value":{"text":"live"}}\n\n',
+  );
+
+  const hub = createStreamHub();
+  const receivedA = [];
+  const receivedB = [];
+  const unsubA = hub.subscribe((msg) => receivedA.push(msg));
+  const unsubB = hub.subscribe((msg) => receivedB.push(msg));
+
+  assert.equal(hub.pushStreamDelta("d1", "append", 1), 2);
+  unsubB();
+  assert.equal(hub.pushDataResult("d1", true, [1, 2]), 1);
+  assert.equal(hub.invalidate(["d1"]), 1);
+
+  assert.equal(receivedA.length, 3);
+  assert.equal(receivedB.length, 1);
+  assert.deepEqual(receivedA[0], { type: "stream_delta", demand_id: "d1", op: "append", value: 1 });
+  assert.deepEqual(receivedA[1], { type: "data_result", demand_id: "d1", ok: true, value: [1, 2] });
+  assert.deepEqual(receivedA[2], { type: "invalidate", demands: ["d1"] });
+
+  unsubA();
+  assert.equal(hub.invalidate(["d1"]), 0);
 });

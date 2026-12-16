@@ -117,6 +117,13 @@ export interface YuaiHost {
   ): Promise<BridgeBatchResponse>;
 }
 
+export interface StreamHub {
+  subscribe(listener: (msg: BridgeResponse) => void): () => void;
+  pushStreamDelta(demandId: string, op: string, value: unknown): number;
+  pushDataResult(demandId: string, ok: boolean, value: unknown): number;
+  invalidate(demands: string[]): number;
+}
+
 export function compile_source(source: string): Uint8Array;
 export function bundle_css(bundleBytes: Uint8Array): string;
 export function bundle_manifest(bundleBytes: Uint8Array): string;
@@ -126,3 +133,10 @@ export function createHost(
   bundleBytes: Uint8Array,
   sources?: Record<string, SourceBinding>,
 ): YuaiHost;
+export function pushStreamDelta(
+  demandId: string,
+  op: string,
+  value: unknown,
+): Extract<BridgeResponse, { type: "stream_delta" }>;
+export function formatSseFrame(msg: BridgeResponse): string;
+export function createStreamHub(): StreamHub;

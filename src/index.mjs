@@ -248,3 +248,58 @@ export function createHost(bundleBytes, sources = {}) {
     },
   };
 }
+
+/** Build a `yuai-wire/v1` `stream_delta` message. */
+export function pushStreamDelta(demandId, op, value) {
+  return {
+    type: "stream_delta",
+    demand_id: demandId,
+    op: op || "delta",
+    value: value ?? null,
+  };
+}
+
+/** Format a `yuai-wire/v1` `BridgeResponse` message as an SSE frame (`event: yuai`). */
+export function formatSseFrame(msg) {
+  return `event: yuai\ndata: ${JSON.stringify(msg)}\n\n`;
+}
+
+/** Create an in-memory broadcast hub for real-time `BridgeResponse` push streaming. */
+export function createStreamHub() {
+  const listeners = new Set();
+
+  function broadcast(msg) {
+    let delivered = 0;
+    for (const listener of Array.from(listeners)) {
+      listener(msg);
+      delivered += 1;
+    }
+    return delivered;
+  }
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    pushStreamDelta(demandId, op, value) {
+      return broadcast(pushStreamDelta(demandId, op, value));
+    },
+    pushDataResult(demandId, ok, value) {
+      return broadcast({
+        type: "data_result",
+        demand_id: demandId,
+        ok: Boolean(ok),
+        value: value ?? null,
+      });
+    },
+    invalidate(demands) {
+      return broadcast({
+        type: "invalidate",
+        demands: Array.from(demands || []),
+      });
+    },
+  };
+}
