@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout yuai-source-ts
+        uses: actions/checkout@v4
+        with:
+          path: yuai-source-ts
+
+      - name: Checkout yuai
+        uses: actions/checkout@v4
+        with:
+          repository: yuai-design/yuai
+          path: yuai
+
+      - name: Setup Rust (wasm32)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-pack
+        run: curl https://rustwasm.github.io/wasm-pack/installer/init.sh -sSf | sh
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build Wasm package
+        working-directory: yuai-source-ts
+        run: npm run build:wasm
+
+      - name: Run smoke tests
+        working-directory: yuai-source-ts
+        run: |
+          node --test test/*.test.mjs
+          node examples/node-demo.mjs
