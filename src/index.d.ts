@@ -1,3 +1,5 @@
+export { YuaiVm } from "../pkg/yuai.js";
+
 export interface Route {
   path: string;
   params?: Record<string, string>;
@@ -30,8 +32,8 @@ export interface Patch {
     | "remove_attr"
     | "set_prop"
     | "remove_prop"
-    | "set_style"
-    | "remove_style"
+    | "set_style_prop"
+    | "remove_style_prop"
     | "replace_node"
     | "append_child"
     | "insert_child"
@@ -71,8 +73,8 @@ export interface YuaiHost {
 export function compile_source(source: string): Uint8Array;
 export function bundle_css(bundleBytes: Uint8Array): string;
 export function bundle_manifest(bundleBytes: Uint8Array): string;
-export function sign_snapshot(snapshotBytes: Uint8Array, secret: string): Uint8Array;
-export function verify_snapshot(signedBytes: Uint8Array, secret: string): Uint8Array;
+export function sign_snapshot(snapshotBytes: Uint8Array, secret: Uint8Array): Uint8Array;
+export function verify_snapshot(signedBytes: Uint8Array, secret: Uint8Array): Uint8Array;
 export function createHost(
   bundleBytes: Uint8Array,
   sources?: Record<string, SourceBinding>,
