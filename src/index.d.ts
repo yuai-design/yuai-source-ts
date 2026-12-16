@@ -42,6 +42,44 @@ export interface Patch {
   [key: string]: unknown;
 }
 
+export type HandoffMode = "hydrate" | "server" | "auto";
+
+export interface HandoffEnvelope {
+  version: 1;
+  bundle_url: string;
+  bundle_hash?: string;
+  snapshot: string;
+  bridge_url: string;
+  mode: HandoffMode;
+}
+
+export interface HandoffOptions {
+  mode?: HandoffMode;
+  route?: Route;
+  bundleHash?: string;
+  snapshot?: Uint8Array;
+}
+
+export type BridgeRequest =
+  | { op: "subscribe"; demand_id: string; source: string; query: string; args?: Record<string, unknown> }
+  | { op: "refresh"; demand_id: string; source: string; query: string; args?: Record<string, unknown> }
+  | { op: "unsubscribe"; demand_id: string }
+  | { op: "command"; command_id: number; source: string; command: string; args?: Record<string, unknown> };
+
+export interface BridgeBatchRequest {
+  requests: BridgeRequest[];
+}
+
+export type BridgeResponse =
+  | { type: "data_result"; demand_id: string; ok: boolean; value: unknown }
+  | { type: "stream_delta"; demand_id: string; op?: string; value: unknown }
+  | { type: "command_result"; command_id: number; ok: boolean; value: unknown }
+  | { type: "invalidate"; demands: string[] };
+
+export interface BridgeBatchResponse {
+  responses: BridgeResponse[];
+}
+
 export interface YuaiHost {
   css: string;
   manifest: Record<string, unknown>;
@@ -68,6 +106,15 @@ export interface YuaiHost {
     snapshot: Uint8Array;
     html: string;
   }>;
+  handoff(
+    secret: string | Uint8Array,
+    bundleUrl: string,
+    bridgeUrl: string,
+    modeOrOptions?: HandoffMode | HandoffOptions,
+  ): Promise<HandoffEnvelope>;
+  handleBridgeBatch(
+    requestsOrEnvelope: BridgeRequest[] | BridgeBatchRequest | string,
+  ): Promise<BridgeBatchResponse>;
 }
 
 export function compile_source(source: string): Uint8Array;

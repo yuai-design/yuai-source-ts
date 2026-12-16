@@ -122,5 +122,129 @@ export function createHost(bundleBytes, sources = {}) {
       vm.free();
       return { patches, commands, routes, snapshot, html };
     },
+
+    /**
+     * `yuai-wire/v1` Server -> Client VM handoff envelope.
+     * Snapshots the VM (or uses a provided `snapshot` buffer), signs with `sign_snapshot`,
+     * and returns `{ version: 1, bundle_url, snapshot, bridge_url, mode }`.
+     */
+    async handoff(secret, bundleUrl, bridgeUrl, modeOrOptions = "hydrate") {
+      const opts =
+        typeof modeOrOptions === "string"
+          ? { mode: modeOrOptions }
+          : (modeOrOptions || {});
+      const mode = opts.mode || "hydrate";
+      const route = opts.route || { path: "/", params: {} };
+
+      let rawSnapshot = opts.snapshot;
+      if (!rawSnapshot) {
+        const vm = new wasm.YuaiVm(bundleBytes, JSON.stringify(route));
+        const initOut = JSON.parse(vm.take_initial_output());
+        await resolveStep(vm, initOut);
+        rawSnapshot = vm.snapshot();
+        vm.free();
+      }
+
+      const secretBytes =
+        typeof secret === "string"
+          ? new TextEncoder().encode(secret)
+          : secret instanceof Uint8Array
+            ? secret
+            : new Uint8Array(secret);
+      const signed = wasm.sign_snapshot(rawSnapshot, secretBytes);
+      const snapshot = Buffer.from(signed).toString("base64");
+
+      const envelope = {
+        version: 1,
+        bundle_url: bundleUrl,
+        snapshot,
+        bridge_url: bridgeUrl,
+        mode,
+      };
+      if (opts.bundleHash) {
+        envelope.bundle_hash = opts.bundleHash;
+      }
+      return envelope;
+    },
+
+    /**
+     * `yuai-wire/v1` Source Bridge batch handler (`POST <bridge_url>`).
+     * Executes `subscribe`, `refresh`, and `command` requests against registered sources
+     * and returns `{ responses: [...] }`.
+     */
+    async handleBridgeBatch(requestsOrEnvelope) {
+      const parsed =
+        typeof requestsOrEnvelope === "string"
+          ? JSON.parse(requestsOrEnvelope)
+          : requestsOrEnvelope;
+      const requests = Array.isArray(parsed)
+        ? parsed
+        : (parsed && Array.isArray(parsed.requests) ? parsed.requests : []);
+
+      const responses = [];
+      for (const req of requests) {
+        if (!req || typeof req !== "object") continue;
+        if (req.op === "subscribe" || req.op === "refresh") {
+          const fn =
+            sources?.[req.source]?.queries?.[req.query] ||
+            sources?.[req.source]?.streams?.[req.query];
+          if (!fn) {
+            responses.push({
+              type: "data_result",
+              demand_id: req.demand_id,
+              ok: false,
+              value: `Unbound query ${req.source}.${req.query}`,
+            });
+            continue;
+          }
+          try {
+            const value = await fn(req.args || {});
+            responses.push({
+              type: "data_result",
+              demand_id: req.demand_id,
+              ok: true,
+              value: value ?? null,
+            });
+          } catch (err) {
+            responses.push({
+              type: "data_result",
+              demand_id: req.demand_id,
+              ok: false,
+              value: String(err),
+            });
+          }
+        } else if (req.op === "command") {
+          const fn = sources?.[req.source]?.commands?.[req.command];
+          if (!fn) {
+            responses.push({
+              type: "command_result",
+              command_id: req.command_id,
+              ok: false,
+              value: `Unbound command ${req.source}.${req.command}`,
+            });
+            continue;
+          }
+          try {
+            const value = await fn(req.args || {});
+            responses.push({
+              type: "command_result",
+              command_id: req.command_id,
+              ok: true,
+              value: value ?? null,
+            });
+          } catch (err) {
+            responses.push({
+              type: "command_result",
+              command_id: req.command_id,
+              ok: false,
+              value: String(err),
+            });
+          }
+        }
+        // `unsubscribe` produces no wire response
+      }
+
+      return { responses };
+    },
   };
 }
