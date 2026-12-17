@@ -5,9 +5,22 @@ export interface Route {
   params?: Record<string, string>;
 }
 
+export interface StreamContext<T = unknown> {
+  push(value: T): void;
+  append(value: T): void;
+  patch(value: Partial<T>): void;
+  delta(value: unknown): void;
+  signal: AbortSignal;
+}
+
+export type StreamCleanup = () => void;
+
 export interface SourceBinding {
   queries?: Record<string, (args: Record<string, unknown>) => unknown | Promise<unknown>>;
-  streams?: Record<string, (args: Record<string, unknown>) => unknown | Promise<unknown>>;
+  streams?: Record<
+    string,
+    (args: Record<string, unknown>, ctx?: StreamContext) => StreamCleanup | AsyncIterable<unknown> | unknown | Promise<unknown>
+  >;
   commands?: Record<string, (args: Record<string, unknown>) => unknown | Promise<unknown>>;
 }
 
@@ -62,7 +75,7 @@ export interface HandoffOptions {
 
 export type BridgeRequest =
   | { op: "subscribe"; demand_id: string; source: string; query: string; args?: Record<string, unknown> }
-  | { op: "refresh"; demand_id: string; source: string; query: string; args?: Record<string, unknown> }
+  | { op: "refresh"; demand_id: string; source: string; query: string; args?: Record<string, unknown>; seq?: number }
   | { op: "unsubscribe"; demand_id: string }
   | { op: "command"; command_id: number; source: string; command: string; args?: Record<string, unknown> };
 
@@ -71,7 +84,7 @@ export interface BridgeBatchRequest {
 }
 
 export type BridgeResponse =
-  | { type: "data_result"; demand_id: string; ok: boolean; value: unknown }
+  | { type: "data_result"; demand_id: string; ok: boolean; value: unknown; seq?: number }
   | { type: "stream_delta"; demand_id: string; op?: string; value: unknown }
   | { type: "command_result"; command_id: number; ok: boolean; value: unknown }
   | { type: "invalidate"; demands: string[] };
@@ -80,9 +93,24 @@ export interface BridgeBatchResponse {
   responses: BridgeResponse[];
 }
 
+export interface YuaiSession {
+  readonly activeStreamCount: number;
+  renderHtml(): string;
+  dispatch(event: Record<string, unknown>): Promise<{
+    patches: Patch[];
+    commands: Array<{ command_id: number; source: string; command: string; args: Record<string, unknown> }>;
+    routes: RouteOp[];
+  }>;
+  close(): void;
+}
+
 export interface YuaiHost {
   css: string;
   manifest: Record<string, unknown>;
+  createSession(
+    route?: Route,
+    options?: { onBatch?: (batch: Record<string, unknown>) => void },
+  ): Promise<YuaiSession>;
   resolveStep(
     vm: unknown,
     initialBatch: Record<string, unknown>,

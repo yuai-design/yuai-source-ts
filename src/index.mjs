@@ -524,19 +524,23 @@ export function createHost(bundleBytes, sources = {}, options = {}) {
           }
           try {
             const value = await fn(req.args || {});
-            responses.push({
+            const resp = {
               type: "data_result",
               demand_id: req.demand_id,
               ok: true,
               value: value ?? null,
-            });
+            };
+            if (req.seq !== undefined && req.seq !== null) resp.seq = req.seq;
+            responses.push(resp);
           } catch (err) {
-            responses.push({
+            const resp = {
               type: "data_result",
               demand_id: req.demand_id,
               ok: false,
               value: String(err),
-            });
+            };
+            if (req.seq !== undefined && req.seq !== null) resp.seq = req.seq;
+            responses.push(resp);
           }
         } else if (req.op === "command") {
           const fn = sources?.[req.source]?.commands?.[req.command];
