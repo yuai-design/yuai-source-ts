@@ -152,14 +152,20 @@ export interface StreamHub {
   invalidate(demands: string[]): number;
 }
 
-export function compile_source(source: string): Uint8Array;
+export function compile_source(source: string, portsJson?: string): Uint8Array;
 export function bundle_css(bundleBytes: Uint8Array): string;
 export function bundle_manifest(bundleBytes: Uint8Array): string;
 export function sign_snapshot(snapshotBytes: Uint8Array, secret: Uint8Array): Uint8Array;
 export function verify_snapshot(signedBytes: Uint8Array, secret: Uint8Array): Uint8Array;
+export function validateSources(
+  manifest: Record<string, unknown>,
+  sources?: Record<string, SourceBinding>,
+): { ok: boolean; missing: string[] };
+export function generateTypeScriptSources(spec: Record<string, unknown>): string;
 export function createHost(
   bundleBytes: Uint8Array,
   sources?: Record<string, SourceBinding>,
+  options?: { strict?: boolean },
 ): YuaiHost;
 export function pushStreamDelta(
   demandId: string,
