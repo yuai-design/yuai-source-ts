@@ -10,6 +10,8 @@ import {
 } from "../src/index.mjs";
 
 const SRC = `
+use generic.*
+
 source Greeter {
   query greeting(name: String) : String
   command rename(next: String) : Result(String, String) invalidates [greeting]

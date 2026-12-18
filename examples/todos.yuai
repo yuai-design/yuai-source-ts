@@ -1,4 +1,4 @@
-use web.{section, h1, input, p, ul, li}
+use generic.{Column, Heading, Input, Text, Button}
 
 schema Todo {
   id: ID
@@ -22,21 +22,21 @@ component TodoList {
   }
 
   fun render {
-    <section>
-      <h1>"Yuai Todos"</h1>
-      <input value={filter} onInput={v => filter = v} placeholder="Filter todos..." />
+    <Column>
+      <Heading>"Yuai Todos"</Heading>
+      <Input value={filter} onInput={v => filter = v} placeholder="Filter todos..." />
       {when Todos.list(filter: filter) {
-        Pending => <p>"Loading todos..."</p>
-        Failed(err) => <p>"Error: #{err}"</p>
+        Pending => <Text>"Loading todos..."</Text>
+        Failed(err) => <Text>"Error: #{err}"</Text>
         Ready(todos) =>
-          <ul>
+          <Column>
             {for todo of todos key todo.id {
-              <li::item(todo.done) onClick={Todos.toggle(id: todo.id)}>
+              <Button::item(todo.done) onClick={Todos.toggle(id: todo.id)}>
                 {todo.title}
-              </li>
+              </Button>
             }}
-          </ul>
+          </Column>
       }}
-    </section>
+    </Column>
   }
 }

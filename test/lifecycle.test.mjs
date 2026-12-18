@@ -8,6 +8,8 @@ import {
 } from "../src/index.mjs";
 
 const SAMPLE = `
+use generic.*
+
 type Task { id: ID, title: String }
 
 source Board {
